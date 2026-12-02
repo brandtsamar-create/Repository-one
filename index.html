@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sudoku - Clean & Modern</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            200: '#bfdbfe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom styles for Sudoku Grid precision & smooth animations */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+
+        /* 9x9 Grid Container */
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            grid-template-rows: repeat(9, 1fr);
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            max-width: 500px;
+            border: 3px solid #1e293b;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+        }
+
+        .dark .sudoku-grid {
+            border-color: #64748b;
+            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Individual Cell */
+        .sudoku-cell {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            cursor: pointer;
+            font-size: clamp(1.25rem, 4.5vw, 1.85rem);
+            transition: background-color 0.1s ease, color 0.1s ease;
+        }
+
+        .dark .sudoku-cell {
+            border-right-color: #334155;
+            border-bottom-color: #334155;
+        }
+
+        /* Remove outer right and bottom thin borders */
+        .sudoku-cell:nth-child(9n) {
+            border-right: none;
+        }
+        .sudoku-cell:nth-child(n+73) {
+            border-bottom: none;
+        }
+
+        /* Thick 3x3 Box Borders */
+        .sudoku-cell[data-col="2"],
+        .sudoku-cell[data-col="5"] {
+            border-right: 2.5px solid #1e293b;
+        }
+        .sudoku-cell[data-row="2"],
+        .sudoku-cell[data-row="5"] {
+            border-bottom: 2.5px solid #1e293b;
+        }
+
+        .dark .sudoku-cell[data-col="2"],
+        .dark .sudoku-cell[data-col="5"] {
+            border-right-color: #64748b;
+        }
+        .dark .sudoku-cell[data-row="2"],
+        .dark .sudoku-cell[data-row="5"] {
+            border-bottom-color: #64748b;
+        }
+
+        /* Cell States */
+        .cell-default {
+            background-color: #ffffff;
+        }
+        .dark .cell-default {
+            background-color: #0f172a;
+        }
+
+        .cell-peer {
+            background-color: #f1f5f9;
+        }
+        .dark .cell-peer {
+            background-color: #1e293b;
+        }
+
+        .cell-same-number {
+            background-color: #dbeafe;
+        }
+        .dark .cell-same-number {
+            background-color: #1e3a8a;
+        }
+
+        .cell-selected {
+            background-color: #bfdbfe !important;
+            box-shadow: inset 0 0 0 2px #2563eb;
+        }
+        .dark .cell-selected {
+            background-color: #2563eb !important;
+            box-shadow: inset 0 0 0 2px #93c5fd;
+        }
+
+        .cell-error {
+            background-color: #fee2e2 !important;
+            color: #dc2626 !important;
+        }
+        .dark .cell-error {
+            background-color: #7f1d1d !important;
+            color: #fca5a5 !important;
+        }
+
+        /* Number Typography */
+        .num-given {
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .dark .num-given {
+            color: #f8fafc;
+        }
+
+        .num-user {
+            font-weight: 500;
+            color: #2563eb;
+        }
+        .dark .num-user {
+            color: #60a5fa;
+        }
+        .cell-selected .num-user {
+            color: #1e3a8a;
+        }
+        .dark .cell-selected .num-user {
+            color: #ffffff;
+        }
+
+        .num-error {
+            color: #dc2626 !important;
+            font-weight: 600;
+        }
+        .dark .num-error {
+            color: #fca5a5 !important;
+        }
+
+        /* Pencil Marks 3x3 Mini-grid */
+        .notes-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            width: 100%;
+            height: 100%;
+            padding: 2px;
+            pointer-events: none;
+        }
+
+        .note-digit {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(0.55rem, 1.6vw, 0.72rem);
+            line-height: 1;
+            font-weight: 600;
+            color: #64748b;
+        }
+        .dark .note-digit {
+            color: #94a3b8;
+        }
+        .note-digit.highlight-note {
+            color: #2563eb;
+            font-weight: 800;
+            background-color: rgba(59, 130, 246, 0.15);
+            border-radius: 3px;
+        }
+        .dark .note-digit.highlight-note {
+            color: #93c5fd;
+            background-color: rgba(147, 197, 253, 0.2);
+        }
+
+        /* Pop-in animation for placed numbers */
+        @keyframes popIn {
+            0% { transform: scale(0.6); opacity: 0.4; }
+            70% { transform: scale(1.12); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* Shake animation for mistakes */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            50% { transform: translateX(4px); }
+            75% { transform: translateX(-4px); }
+        }
+        .animate-shake {
+            animation: shake 0.25s ease-in-out;
+        }
+
+        /* Confetti particles */
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            pointer-events: none;
+            z-index: 100;
+            animation: fall linear forwards;
+        }
+        @keyframes fall {
+            to {
+                transform: translateY(105vh) rotate(720deg);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col items-center justify-between py-4 px-3 sm:px-6">
+
+    <!-- Top Navigation Bar -->
+    <header class="w-full max-w-4xl flex items-center justify-between gap-2 pb-2">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-xl shadow-md shadow-blue-500/20">
+                9
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight leading-none">Sudoku</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Classic Logic Puzzle</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Auto-Check Mistakes Toggle -->
+            <button id="toggleMistakeCheckBtn" title="Toggle Auto-Check Mistakes" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-sm">
+                <span id="mistakeCheckIndicator" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="hidden sm:inline">Auto-Check</span>
+            </button>
+
+            <!-- Theme Toggle -->
+            <button id="themeToggleBtn" aria-label="Toggle Dark Mode" class="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-sm">
+                <!-- Sun icon (shown in dark mode) -->
+                <svg id="sunIcon" class="w-5 h-5 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                </svg>
+                <!-- Moon icon (shown in light mode) -->
+                <svg id="moonIcon" class="w-5 h-5 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Game Container -->
+    <main class="w-full max-w-4xl flex-1 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6 lg:gap-10 my-auto py-2">
+        
+        <!-- Left / Top Section: Status Bar & Sudoku Board -->
+        <div class="w-full max-w-[500px] flex flex-col gap-3">
+            
+            <!-- Game Metadata Strip (Difficulty, Mistakes, Timer) -->
+            <div class="flex items-center justify-between bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                <!-- Difficulty Selector -->
+                <div class="flex items-center gap-1.5">
+                    <label for="difficultySelect" class="sr-only">Difficulty</label>
+                    <select id="difficultySelect" class="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold px-2.5 py-1.5 rounded-lg border-none focus:ring-2 focus:ring-blue-500 cursor-pointer outline-none">
+                        <option value="easy">Easy</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="hard">Hard</option>
+                        <option value="expert">Expert</option>
+                    </select>
+                </div>
+
+                <!-- Mistakes Counter -->
+                <div id="mistakesContainer" class="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
+                    <span>Mistakes:</span>
+                    <span id="mistakesDisplay" class="font-mono font-bold text-slate-900 dark:text-white">0 / 3</span>
+                </div>
+
+                <!-- Timer & Pause Button -->
+                <div class="flex items-center gap-2">
+                    <span id="timerDisplay" class="font-mono text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100 tabular-nums">00:00</span>
+                    <button id="pauseBtn" title="Pause / Resume Game" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                        <svg id="pauseIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+                        </svg>
+                        <svg id="playIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Board Wrapper (Relative for Pause Overlay & Loading Overlay) -->
+            <div class="relative w-full aspect-square max-w-[500px] mx-auto">
+                <!-- 9x9 Grid -->
+                <div id="sudokuGrid" class="sudoku-grid" role="grid" aria-label="Sudoku Board">
+                    <!-- 81 Cells generated via JS -->
+                </div>
+
+                <!-- Pause Overlay (Hides board numbers so player cannot cheat) -->
+                <div id="pauseOverlay" class="hidden absolute inset-0 bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md rounded-[10px] flex flex-col items-center justify-center text-white z-20 p-6 text-center">
+                    <div class="w-14 h-14 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center mb-4">
+                        <svg class="w-7 h-7 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+                        </svg>
+                    </div>
+                    <h2 class="text-2xl font-bold mb-1">Game Paused</h2>
+                    <p class="text-sm text-slate-400 mb-6">Board is hidden while paused.</p>
+                    <button id="resumeOverlayBtn" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl shadow-lg shadow-blue-600/30 transition transform active:scale-95">
+                        Resume Game
+                    </button>
+                </div>
+
+                <!-- Generating Spinner Overlay -->
+                <div id="loadingOverlay" class="hidden absolute inset-0 bg-white/85 dark:bg-slate-950/85 backdrop-blur-sm rounded-[10px] flex flex-col items-center justify-center z-30">
+                    <div class="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-3"></div>
+                    <p class="text-sm font-semibold text-slate-700 dark:text-slate-200">Generating Puzzle...</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right / Bottom Section: Controls & Number Pad -->
+        <div class="w-full max-w-[500px] lg:w-72 flex flex-col gap-4 lg:mt-12">
+            
+            <!-- Action Tools Row (Undo, Erase, Notes, Hint) -->
+            <div class="grid grid-cols-4 gap-2.5">
+                <!-- Undo -->
+                <button id="undoBtn" class="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition shadow-sm">
+                    <svg class="w-5 h-5 text-slate-700 dark:text-slate-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
+                    </svg>
+                    <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Undo</span>
+                </button>
+
+                <!-- Erase -->
+                <button id="eraseBtn" class="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition shadow-sm">
+                    <svg class="w-5 h-5 text-slate-700 dark:text-slate-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                    </svg>
+                    <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Erase</span>
+                </button>
+
+                <!-- Notes / Pencil Marks -->
+                <button id="notesBtn" class="relative flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition shadow-sm">
+                    <span id="notesBadge" class="absolute top-1.5 right-1.5 text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">OFF</span>
+                    <svg class="w-5 h-5 text-slate-700 dark:text-slate-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                    </svg>
+                    <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Notes</span>
+                </button>
+
+                <!-- Hint -->
+                <button id="hintBtn" class="relative flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 transition shadow-sm">
+                    <span id="hintCountBadge" class="absolute top-1.5 right-1.5 text-[10px] font-bold px-1.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300">3</span>
+                    <svg class="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                    </svg>
+                    <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Hint</span>
+                </button>
+            </div>
+
+            <!-- Number Pad (9 buttons in 1 row on mobile, 3x3 grid on desktop) -->
+            <div id="numpad" class="grid grid-cols-9 lg:grid-cols-3 gap-1.5 sm:gap-2">
+                <!-- Buttons 1-9 injected via JS -->
+            </div>
+
+            <!-- New Game & Reset Board Controls -->
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button id="newGameBtn" class="col-span-2 sm:col-span-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-md shadow-blue-600/20 active:scale-[0.98] transition flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    New Game
+                </button>
+                <button id="resetBoardBtn" class="col-span-2 sm:col-span-1 py-3 px-4 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 font-semibold text-sm shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    Reset Board
+                </button>
+            </div>
+
+            <!-- Keyboard Shortcuts Legend (Desktop) -->
+            <div class="hidden lg:block bg-white/60 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800/70 rounded-xl p-3.5 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+                <p class="font-semibold text-slate-700 dark:text-slate-300 mb-1">Keyboard Shortcuts</p>
+                <div class="flex justify-between"><span>Navigate</span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Arrows / WASD</kbd></div>
+                <div class="flex justify-between"><span>Input Number</span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">1 - 9</kbd></div>
+                <div class="flex justify-between"><span>Toggle Notes</span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">N</kbd></div>
+                <div class="flex justify-between"><span>Erase Cell</span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Backspace / Del</kbd></div>
+                <div class="flex justify-between"><span>Undo Move</span><kbd class="font-mono bg-slate-200/70 dark:bg-slate-800 px-1.5 py-0.5 rounded">Ctrl + Z</kbd></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Notification Banner (Replaces alert) -->
+    <div id="toastBanner" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div id="toastText" class="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-lg">
+            Notification
+        </div>
+    </div>
+
+    <!-- Custom Confirmation Modal (Replaces confirm) -->
+    <div id="confirmModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl transform transition-all">
+            <h3 id="confirmTitle" class="text-lg font-bold text-slate-900 dark:text-white mb-2">Reset Board?</h3>
+            <p id="confirmMessage" class="text-sm text-slate-600 dark:text-slate-400 mb-6">This will clear all your entered numbers and notes for the current puzzle.</p>
+            <div class="flex justify-end gap-2.5">
+                <button id="confirmCancelBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+                <button id="confirmOkBtn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over / Victory Modal -->
+    <div id="endGameModal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 sm:p-8 text-center shadow-2xl relative overflow-hidden">
+            <div id="endModalIcon" class="w-16 h-16 rounded-2xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-4">
+                <!-- Trophy / Alert SVG injected via JS -->
+            </div>
+            <h2 id="endModalTitle" class="text-2xl font-bold text-slate-900 dark:text-white mb-1">Puzzle Solved!</h2>
+            <p id="endModalSubtitle" class="text-sm text-slate-500 dark:text-slate-400 mb-6">Outstanding logical deduction.</p>
+            
+            <div class="grid grid-cols-2 gap-3 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl mb-6 border border-slate-200/60 dark:border-slate-700/60">
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold">Difficulty</p>
+                    <p id="endModalDifficulty" class="text-base font-bold text-slate-900 dark:text-white capitalize mt-0.5">Medium</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold">Time</p>
+                    <p id="endModalTime" class="text-base font-mono font-bold text-blue-600 dark:text-blue-400 mt-0.5">04:12</p>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <button id="endModalNewGameBtn" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-lg shadow-blue-600/25 transition">
+                    Play New Puzzle
+                </button>
+                <button id="endModalSecondaryBtn" class="hidden w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-sm transition">
+                    Continue Playing (Ignore Limit)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * SUDOKU GENERATOR & SOLVER ENGINE (Unique-Solution Guarantee)
+         * ============================================================================
+         */
+        class SudokuEngine {
+            constructor() {
+                // Number of clues to leave on the board per difficulty
+                this.difficultyClues = {
+                    easy: 42,
+                    medium: 34,
+                    hard: 28,
+                    expert: 23
+                };
+            }
+
+            /**
+             * Generates a complete valid 9x9 Sudoku solution board.
+             */
+            generateFullBoard() {
+                const board = Array.from({ length: 9 }, () => Array(9).fill(0));
+                this.fillBoard(board);
+                return board;
+            }
+
+            /**
+             * Randomized backtracking solver to construct a valid full grid.
+             */
+            fillBoard(board) {
+                for (let row = 0; row < 9; row++) {
+                    for (let col = 0; col < 9; col++) {
+                        if (board[row][col] === 0) {
+                            const nums = this.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+                            for (const num of nums) {
+                                if (this.isValidPlacement(board, row, col, num)) {
+                                    board[row][col] = num;
+                                    if (this.fillBoard(board)) {
+                                        return true;
+                                    }
+                                    board[row][col] = 0;
+                                }
+                            }
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            /**
+             * Checks if placing `num` at `board[row][col]` obeys Sudoku rules.
+             */
+            isValidPlacement(board, row, col, num) {
+                for (let i = 0; i < 9; i++) {
+                    if (board[row][i] === num) return false;
+                    if (board[i][col] === num) return false;
+                }
+                const boxRowStart = Math.floor(row / 3) * 3;
+                const boxColStart = Math.floor(col / 3) * 3;
+                for (let r = 0; r < 3; r++) {
+                    for (let c = 0; c < 3; c++) {
+                        if (board[boxRowStart + r][boxColStart + c] === num) return false;
+                    }
+                }
+                return true;
+            }
+
+            /**
+             * Counts solutions up to `limit` (used with limit = 2 to verify uniqueness).
+             * Uses Minimum Remaining Values (MRV) heuristic for fast pruning.
+             */
+            countSolutions(board, limit = 2) {
+                let minCandidates = 10;
+                let bestRow = -1;
+                let bestCol = -1;
+                let bestNums = [];
+
+                // Find empty cell with fewest valid candidates (MRV heuristic)
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        if (board[r][c] === 0) {
+                            const candidates = [];
+                            for (let num = 1; num <= 9; num++) {
+                                if (this.isValidPlacement(board, r, c, num)) {
+                                    candidates.push(num);
+                                }
+                            }
+                            if (candidates.length === 0) return 0; // Dead end
+                            if (candidates.length < minCandidates) {
+                                minCandidates = candidates.length;
+                                bestRow = r;
+                                bestCol = c;
+                                bestNums = candidates;
+                            }
+                        }
+                    }
+                }
+
+                // No empty cells left -> 1 valid solution found
+                if (bestRow === -1) return 1;
+
+                let solutions = 0;
+                for (const num of bestNums) {
+                    board[bestRow][bestCol] = num;
+                    solutions += this.countSolutions(board, limit);
+                    board[bestRow][bestCol] = 0;
+                    if (solutions >= limit) return solutions;
+                }
+                return solutions;
+            }
+
+            /**
+             * Generates a puzzle with a guaranteed unique solution for the requested difficulty.
+             */
+            generatePuzzle(difficulty = 'medium') {
+                const solution = this.generateFullBoard();
+                const puzzle = solution.map(row => [...row]);
+                const targetClues = this.difficultyClues[difficulty] || 34;
+
+                // Create a shuffled list of all 81 coordinates
+                const positions = [];
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        positions.push([r, c]);
+                    }
+                }
+                this.shuffle(positions);
+
+                let currentClues = 81;
+                for (const [r, c] of positions) {
+                    if (currentClues <= targetClues) break;
+
+                    const backup = puzzle[r][c];
+                    puzzle[r][c] = 0;
+
+                    // Verify unique solution
+                    const copyForCheck = puzzle.map(row => [...row]);
+                    if (this.countSolutions(copyForCheck, 2) !== 1) {
+                        // Removing this digit creates multiple solutions; restore it
+                        puzzle[r][c] = backup;
+                    } else {
+                        currentClues--;
+                    }
+                }
+
+                return { puzzle, solution };
+            }
+
+            shuffle(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                return array;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * SUDOKU GAME CONTROLLER & UI MANAGER
+         * ============================================================================
+         */
+        class SudokuGame {
+            constructor() {
+                this.engine = new SudokuEngine();
+
+                // Core Board State
+                this.solution = [];
+                this.initialBoard = [];
+                this.board = [];
+                this.notes = []; // 9x9 array of Sets
+
+                // Gameplay State
+                this.difficulty = 'medium';
+                this.selectedCell = { row: 4, col: 4 };
+                this.notesMode = false;
+                this.autoCheckMistakes = true;
+                this.enforceMistakeLimit = true;
+                this.mistakes = 0;
+                this.maxMistakes = 3;
+                this.hintsRemaining = 3;
+                this.history = []; // Stack for Undo
+
+                // Timer & Lifecycle State
+                this.secondsElapsed = 0;
+                this.timerInterval = null;
+                this.isPaused = false;
+                this.isGameOver = false;
+
+                // DOM References
+                this.gridEl = document.getElementById('sudokuGrid');
+                this.numpadEl = document.getElementById('numpad');
+                this.timerEl = document.getElementById('timerDisplay');
+                this.mistakesEl = document.getElementById('mistakesDisplay');
+                this.difficultySelect = document.getElementById('difficultySelect');
+
+                this.initTheme();
+                this.buildGridDOM();
+                this.buildNumpadDOM();
+                this.bindEvents();
+                this.startNewGame('medium');
+            }
+
+            /* ------------------------------------------------------------------------
+             * INITIALIZATION & DOM CONSTRUCTION
+             * --------------------------------------------------------------------- */
+            initTheme() {
+                const savedTheme = localStorage.getItem('sudoku-theme');
+                if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                    document.documentElement.classList.add('dark');
+                }
+            }
+
+            buildGridDOM() {
+                this.gridEl.innerHTML = '';
+                this.cellElements = Array.from({ length: 9 }, () => Array(9).fill(null));
+
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'sudoku-cell cell-default';
+                        cell.dataset.row = r;
+                        cell.dataset.col = c;
+                        cell.setAttribute('role', 'gridcell');
+                        cell.setAttribute('tabindex', '-1');
+
+                        cell.addEventListener('click', () => {
+                            if (this.isPaused || this.isGameOver) return;
+                            this.selectCell(r, c);
+                        });
+
+                        this.gridEl.appendChild(cell);
+                        this.cellElements[r][c] = cell;
+                    }
+                }
+            }
+
+            buildNumpadDOM() {
+                this.numpadEl.innerHTML = '';
+                this.numpadButtons = {};
+
+                for (let num = 1; num <= 9; num++) {
+                    const btn = document.createElement('button');
+                    btn.className = 'numpad-btn relative flex flex-col items-center justify-center py-2.5 sm:py-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-blue-50 dark:hover:bg-slate-800 hover:border-blue-300 dark:hover:border-blue-700 active:scale-95 transition shadow-sm';
+                    btn.dataset.num = num;
+                    btn.innerHTML = `
+                        <span class="text-lg sm:text-2xl font-bold text-blue-600 dark:text-blue-400 leading-none">${num}</span>
+                        <span class="remaining-count text-[10px] font-mono text-slate-400 dark:text-slate-500 mt-1">9</span>
+                    `;
+                    btn.addEventListener('click', () => this.handleNumberInput(num));
+                    this.numpadEl.appendChild(btn);
+                    this.numpadButtons[num] = btn;
+                }
+            }
+
+            /* ------------------------------------------------------------------------
+             * GAME LIFECYCLE (New Game, Reset, Timer, Pause)
+             * --------------------------------------------------------------------- */
+            startNewGame(difficulty = this.difficulty) {
+                this.difficulty = difficulty;
+                this.difficultySelect.value = difficulty;
+
+                // Show brief loading state so UI remains smooth
+                const loadingOverlay = document.getElementById('loadingOverlay');
+                loadingOverlay.classList.remove('hidden');
+
+                setTimeout(() => {
+                    try {
+                        const { puzzle, solution } = this.engine.generatePuzzle(difficulty);
+                        this.solution = solution;
+                        this.initialBoard = puzzle.map(row => [...row]);
+                        this.board = puzzle.map(row => [...row]);
+                        this.notes = Array.from({ length: 9 }, () =>
+                            Array.from({ length: 9 }, () => new Set())
+                        );
+
+                        this.mistakes = 0;
+                        this.hintsRemaining = 3;
+                        this.enforceMistakeLimit = true;
+                        this.history = [];
+                        this.isGameOver = false;
+                        this.isPaused = false;
+                        this.secondsElapsed = 0;
+
+                        document.getElementById('pauseOverlay').classList.add('hidden');
+                        document.getElementById('endGameModal').classList.add('hidden');
+                        this.updatePauseIcons();
+                        this.updateHintsBadge();
+                        this.updateMistakesUI();
+
+                        // Select first empty cell or center
+                        let foundEmpty = false;
+                        for (let r = 0; r < 9 && !foundEmpty; r++) {
+                            for (let c = 0; c < 9 && !foundEmpty; c++) {
+                                if (this.board[r][c] === 0) {
+                                    this.selectedCell = { row: r, col: c };
+                                    foundEmpty = true;
+                                }
+                            }
+                        }
+
+                        this.renderBoard();
+                        this.startTimer();
+                    } catch (err) {
+                        console.error('Error generating Sudoku:', err);
+                        this.showToast('Failed to generate board. Please try again.');
+                    } finally {
+                        loadingOverlay.classList.add('hidden');
+                    }
+                }, 40);
+            }
+
+            resetCurrentBoard() {
+                this.board = this.initialBoard.map(row => [...row]);
+                this.notes = Array.from({ length: 9 }, () =>
+                    Array.from({ length: 9 }, () => new Set())
+                );
+                this.history = [];
+                this.mistakes = 0;
+                this.isGameOver = false;
+                this.isPaused = false;
+                document.getElementById('pauseOverlay').classList.add('hidden');
+                this.updatePauseIcons();
+                this.updateMistakesUI();
+                this.renderBoard();
+                this.startTimer();
+                this.showToast('Board reset to initial clues.');
+            }
+
+            startTimer() {
+                clearInterval(this.timerInterval);
+                this.updateTimerDisplay();
+                this.timerInterval = setInterval(() => {
+                    if (!this.isPaused && !this.isGameOver) {
+                        this.secondsElapsed++;
+                        this.updateTimerDisplay();
+                    }
+                }, 1000);
+            }
+
+            updateTimerDisplay() {
+                this.timerEl.textContent = this.formatTime(this.secondsElapsed);
+            }
+
+            formatTime(totalSeconds) {
+                const mins = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+                const secs = (totalSeconds % 60).toString().padStart(2, '0');
+                return `${mins}:${secs}`;
+            }
+
+            togglePause() {
+                if (this.isGameOver) return;
+                this.isPaused = !this.isPaused;
+                const overlay = document.getElementById('pauseOverlay');
+                if (this.isPaused) {
+                    overlay.classList.remove('hidden');
+                } else {
+                    overlay.classList.add('hidden');
+                }
+                this.updatePauseIcons();
+            }
+
+            updatePauseIcons() {
+                const pauseIcon = document.getElementById('pauseIcon');
+                const playIcon = document.getElementById('playIcon');
+                if (this.isPaused) {
+                    pauseIcon.classList.add('hidden');
+                    playIcon.classList.remove('hidden');
+                } else {
+                    pauseIcon.classList.remove('hidden');
+                    playIcon.classList.add('hidden');
+                }
+            }
+
+            /* ------------------------------------------------------------------------
+             * USER INTERACTIONS & GAMEPLAY LOGIC
+             * --------------------------------------------------------------------- */
+            selectCell(row, col) {
+                this.selectedCell = { row, col };
+                this.renderBoard();
+            }
+
+            moveSelection(dRow, dCol) {
+                if (this.isPaused || this.isGameOver) return;
+                const newRow = (this.selectedCell.row + dRow + 9) % 9;
+                const newCol = (this.selectedCell.col + dCol + 9) % 9;
+                this.selectCell(newRow, newCol);
+            }
+
+            toggleNotesMode() {
+                this.notesMode = !this.notesMode;
+                const btn = document.getElementById('notesBtn');
+                const badge = document.getElementById('notesBadge');
+
+                if (this.notesMode) {
+                    btn.classList.add('ring-2', 'ring-blue-500', 'bg-blue-50', 'dark:bg-blue-950/40');
+                    badge.textContent = 'ON';
+                    badge.classList.remove('bg-slate-200', 'dark:bg-slate-700', 'text-slate-600', 'dark:text-slate-300');
+                    badge.classList.add('bg-blue-600', 'text-white');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-blue-500', 'bg-blue-50', 'dark:bg-blue-950/40');
+                    badge.textContent = 'OFF';
+                    badge.classList.add('bg-slate-200', 'dark:bg-slate-700', 'text-slate-600', 'dark:text-slate-300');
+                    badge.classList.remove('bg-blue-600', 'text-white');
+                }
+            }
+
+            saveHistorySnapshot() {
+                this.history.push({
+                    board: this.board.map(row => [...row]),
+                    notes: this.notes.map(row => row.map(set => new Set(set))),
+                    selectedCell: { ...this.selectedCell }
+                });
+                if (this.history.length > 100) this.history.shift();
+            }
+
+            undo() {
+                if (this.isPaused || this.isGameOver) return;
+                if (this.history.length === 0) {
+                    this.showToast('Nothing to undo');
+                    return;
+                }
+                const prev = this.history.pop();
+                this.board = prev.board;
+                this.notes = prev.notes;
+                this.selectedCell = prev.selectedCell;
+                this.renderBoard();
+            }
+
+            eraseCell() {
+                if (this.isPaused || this.isGameOver) return;
+                const { row, col } = this.selectedCell;
+
+                // Cannot erase initial clues
+                if (this.initialBoard[row][col] !== 0) {
+                    this.showToast('Cannot erase given clues');
+                    return;
+                }
+
+                if (this.board[row][col] === 0 && this.notes[row][col].size === 0) return;
+
+                this.saveHistorySnapshot();
+                this.board[row][col] = 0;
+                this.notes[row][col].clear();
+                this.renderBoard();
+            }
+
+            handleNumberInput(num) {
+                if (this.isPaused || this.isGameOver) return;
+                const { row, col } = this.selectedCell;
+
+                // Cannot overwrite given clues
+                if (this.initialBoard[row][col] !== 0) return;
+
+                // NOTES / PENCIL MARKS MODE
+                if (this.notesMode) {
+                    if (this.board[row][col] !== 0) {
+                        this.showToast('Clear cell value before adding notes');
+                        return;
+                    }
+                    this.saveHistorySnapshot();
+                    if (this.notes[row][col].has(num)) {
+                        this.notes[row][col].delete(num);
+                    } else {
+                        this.notes[row][col].add(num);
+                    }
+                    this.renderBoard();
+                    return;
+                }
+
+                // STANDARD NUMBER PLACEMENT MODE
+                // If clicking the same number already entered, toggle it off
+                if (this.board[row][col] === num) {
+                    this.saveHistorySnapshot();
+                    this.board[row][col] = 0;
+                    this.renderBoard();
+                    return;
+                }
+
+                this.saveHistorySnapshot();
+                this.board[row][col] = num;
+                this.notes[row][col].clear();
+
+                // Check validity against solution
+                const isCorrect = (num === this.solution[row][col]);
+
+                if (isCorrect) {
+                    // Automatically remove matching candidate notes in peer row, column, and 3x3 box
+                    this.clearPeerNotes(row, col, num);
+                } else if (this.autoCheckMistakes) {
+                    this.mistakes++;
+                    this.updateMistakesUI();
+
+                    // Trigger shake animation on the cell
+                    const cellEl = this.cellElements[row][col];
+                    cellEl.classList.remove('animate-shake');
+                    void cellEl.offsetWidth; // trigger reflow
+                    cellEl.classList.add('animate-shake');
+
+                    if (this.enforceMistakeLimit && this.mistakes >= this.maxMistakes) {
+                        this.renderBoard(row, col);
+                        this.triggerGameOver(false);
+                        return;
+                    }
+                }
+
+                this.renderBoard(row, col);
+                this.checkWinCondition();
+            }
+
+            /**
+             * Automatically clears `num` from pencil marks in the same row, column, and 3x3 box.
+             */
+            clearPeerNotes(row, col, num) {
+                const boxRowStart = Math.floor(row / 3) * 3;
+                const boxColStart = Math.floor(col / 3) * 3;
+
+                for (let i = 0; i < 9; i++) {
+                    this.notes[row][i].delete(num);
+                    this.notes[i][col].delete(num);
+                }
+
+                for (let r = 0; r < 3; r++) {
+                    for (let c = 0; c < 3; c++) {
+                        this.notes[boxRowStart + r][boxColStart + c].delete(num);
+                    }
+                }
+            }
+
+            useHint() {
+                if (this.isPaused || this.isGameOver) return;
+                if (this.hintsRemaining <= 0) {
+                    this.showToast('No hints remaining for this puzzle');
+                    return;
+                }
+
+                let targetRow = this.selectedCell.row;
+                let targetCol = this.selectedCell.col;
+
+                // If currently selected cell is already correct, pick a random empty or incorrect cell
+                if (this.board[targetRow][targetCol] === this.solution[targetRow][targetCol]) {
+                    const candidates = [];
+                    for (let r = 0; r < 9; r++) {
+                        for (let c = 0; c < 9; c++) {
+                            if (this.board[r][c] !== this.solution[r][c]) {
+                                candidates.push({ r, c });
+                            }
+                        }
+                    }
+                    if (candidates.length === 0) return;
+                    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+                    targetRow = pick.r;
+                    targetCol = pick.c;
+                }
+
+                this.saveHistorySnapshot();
+                const correctVal = this.solution[targetRow][targetCol];
+                this.board[targetRow][targetCol] = correctVal;
+                this.notes[targetRow][targetCol].clear();
+                this.clearPeerNotes(targetRow, targetCol, correctVal);
+
+                this.selectedCell = { row: targetRow, col: targetCol };
+                this.hintsRemaining--;
+                this.updateHintsBadge();
+                this.renderBoard(targetRow, targetCol);
+                this.checkWinCondition();
+            }
+
+            /* ------------------------------------------------------------------------
+             * VALIDATION, WIN & LOSS HANDLING
+             * --------------------------------------------------------------------- */
+            hasConflict(row, col, val) {
+                if (val === 0) return false;
+                // Check against true solution if auto-check is enabled
+                if (this.autoCheckMistakes && val !== this.solution[row][col]) {
+                    return true;
+                }
+                // Also check direct duplicate conflict in row/col/box
+                for (let i = 0; i < 9; i++) {
+                    if (i !== col && this.board[row][i] === val) return true;
+                    if (i !== row && this.board[i][col] === val) return true;
+                }
+                const br = Math.floor(row / 3) * 3;
+                const bc = Math.floor(col / 3) * 3;
+                for (let r = 0; r < 3; r++) {
+                    for (let c = 0; c < 3; c++) {
+                        const rr = br + r;
+                        const cc = bc + c;
+                        if ((rr !== row || cc !== col) && this.board[rr][cc] === val) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            checkWinCondition() {
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        if (this.board[r][c] !== this.solution[r][c]) {
+                            return false;
+                        }
+                    }
+                }
+                this.triggerGameOver(true);
+                return true;
+            }
+
+            triggerGameOver(isWin) {
+                this.isGameOver = true;
+                clearInterval(this.timerInterval);
+
+                const modal = document.getElementById('endGameModal');
+                const iconBox = document.getElementById('endModalIcon');
+                const title = document.getElementById('endModalTitle');
+                const subtitle = document.getElementById('endModalSubtitle');
+                const diffEl = document.getElementById('endModalDifficulty');
+                const timeEl = document.getElementById('endModalTime');
+                const secondaryBtn = document.getElementById('endModalSecondaryBtn');
+
+                diffEl.textContent = this.difficulty;
+                timeEl.textContent = this.formatTime(this.secondsElapsed);
+
+                if (isWin) {
+                    iconBox.className = 'w-16 h-16 rounded-2xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-4';
+                    iconBox.innerHTML = `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>`;
+                    title.textContent = 'Puzzle Solved!';
+                    subtitle.textContent = 'Great job! You completed the board.';
+                    secondaryBtn.classList.add('hidden');
+                    this.launchConfetti();
+                } else {
+                    iconBox.className = 'w-16 h-16 rounded-2xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-4';
+                    iconBox.innerHTML = `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`;
+                    title.textContent = 'Game Over';
+                    subtitle.textContent = `You made ${this.maxMistakes} mistakes on this puzzle.`;
+                    secondaryBtn.classList.remove('hidden');
+                }
+
+                modal.classList.remove('hidden');
+            }
+
+            /* ------------------------------------------------------------------------
+             * RENDERING & UI UPDATES
+             * --------------------------------------------------------------------- */
+            renderBoard(animatedRow = -1, animatedCol = -1) {
+                const { row: selRow, col: selCol } = this.selectedCell;
+                const selectedVal = this.board[selRow][selCol];
+                const selBoxRow = Math.floor(selRow / 3);
+                const selBoxCol = Math.floor(selCol / 3);
+
+                // Count occurrences of each digit 1-9
+                const counts = Array(10).fill(0);
+
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        const cell = this.cellElements[r][c];
+                        const val = this.board[r][c];
+                        const isGiven = this.initialBoard[r][c] !== 0;
+
+                        if (val > 0) counts[val]++;
+
+                        // Reset cell background classes
+                        cell.classList.remove(
+                            'cell-default',
+                            'cell-peer',
+                            'cell-same-number',
+                            'cell-selected',
+                            'cell-error'
+                        );
+
+                        const isSelected = (r === selRow && c === selCol);
+                        const isPeer = (
+                            r === selRow ||
+                            c === selCol ||
+                            (Math.floor(r / 3) === selBoxRow && Math.floor(c / 3) === selBoxCol)
+                        );
+                        const isSameNumber = (selectedVal !== 0 && val === selectedVal && !isSelected);
+                        const isError = (!isGiven && val !== 0 && this.hasConflict(r, c, val));
+
+                        if (isSelected) {
+                            cell.classList.add('cell-selected');
+                        } else if (isError) {
+                            cell.classList.add('cell-error');
+                        } else if (isSameNumber) {
+                            cell.classList.add('cell-same-number');
+                        } else if (isPeer) {
+                            cell.classList.add('cell-peer');
+                        } else {
+                            cell.classList.add('cell-default');
+                        }
+
+                        // Render cell content (Number OR 3x3 Pencil Marks)
+                        if (val !== 0) {
+                            const popClass = (r === animatedRow && c === animatedCol) ? 'animate-pop' : '';
+                            const numClass = isGiven ? 'num-given' : (isError ? 'num-error' : 'num-user');
+                            cell.innerHTML = `<span class="${numClass} ${popClass}">${val}</span>`;
+                        } else {
+                            const cellNotes = this.notes[r][c];
+                            if (cellNotes.size > 0) {
+                                let notesHTML = '<div class="notes-grid">';
+                                for (let n = 1; n <= 9; n++) {
+                                    const hasNote = cellNotes.has(n);
+                                    const highlight = (hasNote && selectedVal === n) ? 'highlight-note' : '';
+                                    notesHTML += `<span class="note-digit ${highlight}">${hasNote ? n : ''}</span>`;
+                                }
+                                notesHTML += '</div>';
+                                cell.innerHTML = notesHTML;
+                            } else {
+                                cell.innerHTML = '';
+                            }
+                        }
+                    }
+                }
+
+                // Update Numpad remaining counters & completed state
+                for (let num = 1; num <= 9; num++) {
+                    const btn = this.numpadButtons[num];
+                    const remSpan = btn.querySelector('.remaining-count');
+                    const remaining = Math.max(0, 9 - counts[num]);
+                    remSpan.textContent = remaining === 0 ? '✓' : remaining;
+
+                    if (remaining === 0) {
+                        btn.classList.add('opacity-40');
+                    } else {
+                        btn.classList.remove('opacity-40');
+                    }
+                }
+            }
+
+            updateMistakesUI() {
+                if (!this.autoCheckMistakes) {
+                    this.mistakesEl.textContent = 'Off';
+                    return;
+                }
+                if (this.enforceMistakeLimit) {
+                    this.mistakesEl.textContent = `${this.mistakes} / ${this.maxMistakes}`;
+                } else {
+                    this.mistakesEl.textContent = `${this.mistakes}`;
+                }
+            }
+
+            updateHintsBadge() {
+                document.getElementById('hintCountBadge').textContent = this.hintsRemaining;
+            }
+
+            showToast(message) {
+                const banner = document.getElementById('toastBanner');
+                const text = document.getElementById('toastText');
+                text.textContent = message;
+                banner.classList.remove('opacity-0');
+                clearTimeout(this.toastTimeout);
+                this.toastTimeout = setTimeout(() => {
+                    banner.classList.add('opacity-0');
+                }, 2200);
+            }
+
+            showConfirmModal(title, message, onConfirm) {
+                const modal = document.getElementById('confirmModal');
+                document.getElementById('confirmTitle').textContent = title;
+                document.getElementById('confirmMessage').textContent = message;
+                modal.classList.remove('hidden');
+
+                const okBtn = document.getElementById('confirmOkBtn');
+                const cancelBtn = document.getElementById('confirmCancelBtn');
+
+                const cleanup = () => {
+                    modal.classList.add('hidden');
+                    okBtn.removeEventListener('click', handleOk);
+                    cancelBtn.removeEventListener('click', handleCancel);
+                };
+
+                const handleOk = () => {
+                    cleanup();
+                    onConfirm();
+                };
+
+                const handleCancel = () => {
+                    cleanup();
+                };
+
+                okBtn.addEventListener('click', handleOk);
+                cancelBtn.addEventListener('click', handleCancel);
+            }
+
+            launchConfetti() {
+                const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+                for (let i = 0; i < 65; i++) {
+                    const conf = document.createElement('div');
+                    conf.className = 'confetti rounded-sm';
+                    conf.style.left = `${Math.random() * 100}vw`;
+                    conf.style.top = `-12px`;
+                    conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                    conf.style.animationDuration = `${1.8 + Math.random() * 2}s`;
+                    conf.style.animationDelay = `${Math.random() * 0.4}s`;
+                    document.body.appendChild(conf);
+                    setTimeout(() => conf.remove(), 4200);
+                }
+            }
+
+            /* ------------------------------------------------------------------------
+             * EVENT LISTENERS (Buttons & Full Keyboard Support)
+             * --------------------------------------------------------------------- */
+            bindEvents() {
+                // Theme toggle
+                document.getElementById('themeToggleBtn').addEventListener('click', () => {
+                    const isDark = document.documentElement.classList.toggle('dark');
+                    localStorage.setItem('sudoku-theme', isDark ? 'dark' : 'light');
+                });
+
+                // Auto-check mistakes toggle
+                document.getElementById('toggleMistakeCheckBtn').addEventListener('click', () => {
+                    this.autoCheckMistakes = !this.autoCheckMistakes;
+                    const indicator = document.getElementById('mistakeCheckIndicator');
+                    if (this.autoCheckMistakes) {
+                        indicator.classList.remove('bg-slate-400');
+                        indicator.classList.add('bg-emerald-500');
+                        this.showToast('Auto-check mistakes enabled');
+                    } else {
+                        indicator.classList.remove('bg-emerald-500');
+                        indicator.classList.add('bg-slate-400');
+                        this.showToast('Auto-check mistakes disabled');
+                    }
+                    this.updateMistakesUI();
+                    this.renderBoard();
+                });
+
+                // Difficulty change
+                this.difficultySelect.addEventListener('change', (e) => {
+                    this.startNewGame(e.target.value);
+                });
+
+                // Pause / Resume
+                document.getElementById('pauseBtn').addEventListener('click', () => this.togglePause());
+                document.getElementById('resumeOverlayBtn').addEventListener('click', () => this.togglePause());
+
+                // Action Tools
+                document.getElementById('undoBtn').addEventListener('click', () => this.undo());
+                document.getElementById('eraseBtn').addEventListener('click', () => this.eraseCell());
+                document.getElementById('notesBtn').addEventListener('click', () => this.toggleNotesMode());
+                document.getElementById('hintBtn').addEventListener('click', () => this.useHint());
+
+                // New Game & Reset Board
+                document.getElementById('newGameBtn').addEventListener('click', () => {
+                    this.startNewGame(this.difficultySelect.value);
+                });
+
+                document.getElementById('resetBoardBtn').addEventListener('click', () => {
+                    this.showConfirmModal(
+                        'Reset Current Board?',
+                        'All your entered digits and pencil marks will be cleared.',
+                        () => this.resetCurrentBoard()
+                    );
+                });
+
+                // End Game Modal Buttons
+                document.getElementById('endModalNewGameBtn').addEventListener('click', () => {
+                    this.startNewGame(this.difficultySelect.value);
+                });
+
+                document.getElementById('endModalSecondaryBtn').addEventListener('click', () => {
+                    this.enforceMistakeLimit = false;
+                    this.isGameOver = false;
+                    document.getElementById('endGameModal').classList.add('hidden');
+                    this.updateMistakesUI();
+                    this.startTimer();
+                    this.showToast('Continuing without mistake limit');
+                });
+
+                // Keyboard Navigation & Shortcuts
+                document.addEventListener('keydown', (e) => {
+                    // Ignore shortcuts if a modal is open
+                    if (!document.getElementById('confirmModal').classList.contains('hidden') ||
+                        !document.getElementById('endGameModal').classList.contains('hidden')) {
+                        return;
+                    }
+
+                    // Undo: Ctrl+Z or Cmd+Z
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                        e.preventDefault();
+                        this.undo();
+                        return;
+                    }
+
+                    // Pause shortcut: P or Escape
+                    if (e.key.toLowerCase() === 'p' || e.key === 'Escape') {
+                        e.preventDefault();
+                        this.togglePause();
+                        return;
+                    }
+
+                    if (this.isPaused || this.isGameOver) return;
+
+                    // Arrow keys & WASD navigation
+                    switch (e.key) {
+                        case 'ArrowUp':
+                        case 'w':
+                        case 'W':
+                            e.preventDefault();
+                            this.moveSelection(-1, 0);
+                            return;
+                        case 'ArrowDown':
+                        case 's':
+                        case 'S':
+                            e.preventDefault();
+                            this.moveSelection(1, 0);
+                            return;
+                        case 'ArrowLeft':
+                        case 'a':
+                        case 'A':
+                            e.preventDefault();
+                            this.moveSelection(0, -1);
+                            return;
+                        case 'ArrowRight':
+                        case 'd':
+                        case 'D':
+                            e.preventDefault();
+                            this.moveSelection(0, 1);
+                            return;
+                    }
+
+                    // Number keys 1-9
+                    if (e.key >= '1' && e.key <= '9') {
+                        e.preventDefault();
+                        this.handleNumberInput(parseInt(e.key, 10));
+                        return;
+                    }
+
+                    // Erase: Backspace, Delete, or 0
+                    if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+                        e.preventDefault();
+                        this.eraseCell();
+                        return;
+                    }
+
+                    // Toggle Notes Mode: N
+                    if (e.key.toLowerCase() === 'n') {
+                        e.preventDefault();
+                        this.toggleNotesMode();
+                        return;
+                    }
+
+                    // Hint shortcut: H
+                    if (e.key.toLowerCase() === 'h') {
+                        e.preventDefault();
+                        this.useHint();
+                        return;
+                    }
+                });
+            }
+        }
+
+        // Initialize Sudoku Game once DOM is ready
+        window.addEventListener('DOMContentLoaded', () => {
+            window.sudokuApp = new SudokuGame();
+        });
+    </script>
+</body>
+</html>
